@@ -1,56 +1,39 @@
-# src/python/app/__init__.py
-import random
-import time
-from threading import Thread
+# 解决「未解析的引用app」的核心文件，所有模块都从这里导入app/db
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
-from flask_socketio import SocketIO
 from flask_cors import CORS
-from .routes.recipe_routes import recipe_bp  # 用 . 表示当前app包
-from .routes.control_routes import control_bp
+from flask_socketio import SocketIO
+import os
 
-# 初始化Flask应用
-app = Flask(__name__)
-app.config.from_object('app.config.Config')  # 因为config是app包下的模块
+# 全局初始化数据库对象，所有模型共用
+db = SQLAlchemy()
 
-# 初始化依赖
-CORS(app)
-db = SQLAlchemy(app)
-socketio = SocketIO(app, cors_allowed_origins="*")
+# 创建SocketIO实例
+socketio = SocketIO(cors_allowed_origins="*")
 
-# 注册路由蓝图
-app.register_blueprint(recipe_bp)
-app.register_blueprint(control_bp)
+def create_app():
+    """Flask应用工厂模式：创建并配置app实例，核心规范"""
+    app = Flask(__name__)
+    # 加载配置文件
+    app.config.from_object('config.Config')
+    # 解决跨域问题（前端Vue调用后端必备）
+    CORS(app, supports_credentials=True)
+    # 初始化数据库
+    db.init_app(app)
+    # 初始化socketio
+    socketio.init_app(app)
 
+    # 注册路由蓝图：配方管理+仿真控制
+    from app.routes.recipe_routes import recipe_bp
+    from app.routes.control_routes import control_bp
+    app.register_blueprint(recipe_bp, url_prefix='/api/recipe')  # 配方接口前缀
+    app.register_blueprint(control_bp, url_prefix='/api/control')# 仿真接口前缀
 
+    return app
 
-socketio = SocketIO(app, cors_allowed_origins="http://localhost:5173")
+# 创建全局app实例，供其他模块导入使用，彻底解决引用报错
+app = create_app()
 
-
-# 模拟温度采集线程（实际项目可替换为硬件接口）
-def temp_monitor():
-    """模拟实时温度变化，每1秒推送一次"""
-    current_temp = 25.0  # 初始温度
-    while True:
-        # 模拟温度波动（实际项目中这里会读取硬件传感器数据）
-        current_temp += random.uniform(-0.5, 0.8)
-        current_temp = round(current_temp, 1)
-
-        # 推送温度数据到前端（事件名：'temp_update'）
-        socketio.emit('temp_update', {
-            "temp": current_temp,
-            "time": time.strftime("%H:%M:%S")
-        })
-
-        # 每1秒推送一次
-        socketio.sleep(1)
-
-
-# 当前端连接SocketIO时，启动温度监控线程
-@socketio.on('connect')
-def handle_connect():
-    print("前端已连接")
-    # 启动温度监控线程（确保只启动一次）
-    if not hasattr(temp_monitor, 'started'):
-        Thread(target=temp_monitor, daemon=True).start()
-        temp_monitor.started = True
+# 导入数据库模型，确保创建表时能识别
+with app.app_context():
+    from app.models import models
