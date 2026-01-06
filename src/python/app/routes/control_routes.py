@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from datetime import datetime
 import time
 import math
@@ -14,11 +14,16 @@ simulation_thread = None
 current_temp = 25.0
 target_temp = 50.0
 current_recipe_id = None
+current_power = 0.0
+control_mode = "AUTO"
 
 
 def simulate_temperature():
     global current_temp, simulation_running
     start_time = datetime.now()
+
+    # 延迟导入app以避免循环导入
+    from app import app
 
     while simulation_running:
         try:
@@ -39,15 +44,19 @@ def simulate_temperature():
                 "recipe_id": current_recipe_id
             })
 
-            # 写入日志
-            log = RunLog(
-                recipe_id=current_recipe_id,
-                current_temp=current_temp,
-                timestamp=datetime.now(),
-                status="running"
-            )
-            db.session.add(log)
-            db.session.commit()
+            # 在应用上下文中写入日志
+            with app.app_context():
+                log = RunLog(
+                    recipe_id=current_recipe_id,
+                    current_temp=current_temp,
+                    target_temp=target_temp,
+                    current_power=current_power,
+                    control_mode=control_mode,
+                    timestamp=datetime.now(),
+                    status="running"
+                )
+                db.session.add(log)
+                db.session.commit()
 
             time.sleep(1)
 
@@ -59,13 +68,14 @@ def simulate_temperature():
 
     # 模拟结束处理
     if current_recipe_id:
-        last_log = RunLog.query.filter_by(
-            recipe_id=current_recipe_id,
-            status="running"
-        ).order_by(RunLog.timestamp.desc()).first()
-        if last_log:
-            last_log.status = "finished"
-            db.session.commit()
+        with app.app_context():
+            last_log = RunLog.query.filter_by(
+                recipe_id=current_recipe_id,
+                status="running"
+            ).order_by(RunLog.timestamp.desc()).first()
+            if last_log:
+                last_log.status = "finished"
+                db.session.commit()
 
     socketio.emit('simulation_finished', {
         "end_time": datetime.now().strftime("%H:%M:%S"),
@@ -130,10 +140,35 @@ def stop_simulation():
 
 @control_bp.get('/status')
 def get_status():
+    global simulation_running, current_temp, target_temp, current_recipe_id
     return jsonify({
         "is_running": simulation_running,
         "current_temp": current_temp,
         "target_temp": target_temp,
         "current_recipe_id": current_recipe_id,
         "last_update": datetime.now().strftime("%H:%M:%S")
+    }), 200
+
+
+@control_bp.post('/mode')
+def set_mode():
+    global simulation_running, current_power, control_mode
+    if not simulation_running:
+        return jsonify({"error": "模拟未运行"}), 400
+
+    data = request.json or {}
+    mode = data.get("mode", "AUTO")
+    power = data.get("power", 0.0)
+
+    if mode not in ["AUTO", "MANUAL"]:
+        return jsonify({"error": "无效的控制模式"}), 400
+
+    control_mode = mode
+    if mode == "MANUAL":
+        current_power = max(0.0, min(power, 1000.0))
+
+    return jsonify({
+        "msg": f"切换为{mode}模式成功",
+        "mode": mode,
+        "power": current_power
     }), 200
