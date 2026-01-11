@@ -6,11 +6,8 @@
     </header>
 
     <main class="app-main">
-      <div class="left-panel">
+      <div class="component-container">
         <RecipeManager @select-recipe="handleSelectRecipe" />
-      </div>
-
-      <div class="right-panel">
         <ControlPanel
           :selected-recipe="selectedRecipe"
           ref="controlPanel"
@@ -104,24 +101,27 @@ body {
 
 .app-main {
   flex: 1;
-  display: grid;
-  grid-template-columns: 400px 1fr;
-  gap: 20px;
   padding: 20px;
   max-width: 1600px;
   margin: 0 auto;
   width: 100%;
 }
 
-.left-panel {
+.component-container {
   display: flex;
-  flex-direction: column;
+  gap: 20px;
+  height: 100%;
 }
 
-.right-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+.component-container > * {
+  flex: 1;
+  min-width: 300px;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10px);
+  overflow: auto;
 }
 
 .app-footer {
@@ -139,13 +139,12 @@ body {
 }
 
 @media (max-width: 1024px) {
-  .app-main {
-    grid-template-columns: 1fr;
+  .component-container {
+    flex-direction: column;
   }
 
-  .left-panel,
-  .right-panel {
-    max-width: 100%;
+  .component-container > * {
+    min-width: auto;
   }
 }
 
@@ -156,6 +155,14 @@ body {
 
   .app-main {
     padding: 10px;
+  }
+
+  .component-container {
+    gap: 15px;
+  }
+
+  .component-container > * {
+    padding: 15px;
   }
 }
 </style>
