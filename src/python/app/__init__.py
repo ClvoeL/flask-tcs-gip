@@ -8,8 +8,15 @@ import os
 # 全局初始化数据库对象，所有模型共用
 db = SQLAlchemy()
 
-# 创建SocketIO实例
-socketio = SocketIO(cors_allowed_origins="*")
+# 创建SocketIO实例，配置心跳参数解决连接超时问题
+socketio = SocketIO(
+    cors_allowed_origins="*",
+    ping_timeout=60,  # 心跳超时时间60秒
+    ping_interval=25,  # 心跳间隔25秒
+    async_mode='threading',  # 使用线程模式
+    logger=True,  # 启用日志
+    engineio_logger=True  # 启用EngineIO日志
+)
 
 def create_app():
     """Flask应用工厂模式：创建并配置app实例，核心规范"""

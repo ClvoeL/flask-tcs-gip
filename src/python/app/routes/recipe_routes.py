@@ -11,7 +11,7 @@ def get_all_recipes():
     return jsonify([r.to_dict() for r in recipes])
 
 
-@recipe_bp.post('/')
+@recipe_bp.post('/create')
 def add_recipe():
     data = request.json
     if not all(k in data for k in ['name', 'target_temp', 'duration', 'heating_rate']):
@@ -44,7 +44,7 @@ def get_recipe(recipe_id):
     return jsonify(recipe.to_dict())
 
 
-@recipe_bp.put('/<int:recipe_id>')
+@recipe_bp.put('/update/<int:recipe_id>')
 def update_recipe(recipe_id):
     recipe = Recipe.query.get_or_404(recipe_id)
     data = request.json
@@ -79,7 +79,7 @@ def update_recipe(recipe_id):
     return jsonify(recipe.to_dict())
 
 
-@recipe_bp.delete('/<int:recipe_id>')
+@recipe_bp.delete('/delete/<int:recipe_id>')
 def delete_recipe(recipe_id):
     recipe = Recipe.query.get_or_404(recipe_id)
     db.session.delete(recipe)
