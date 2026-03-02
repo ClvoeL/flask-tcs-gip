@@ -6,7 +6,7 @@ from flask_socketio import SocketIO
 import os
 
 # 全局初始化数据库对象，所有模型共用
-db = SQLAlchemy()
+db_instance = SQLAlchemy()
 
 # 创建SocketIO实例，配置心跳参数解决连接超时问题
 socketio = SocketIO(
@@ -26,15 +26,17 @@ def create_app():
     # 解决跨域问题（前端Vue调用后端必备）
     CORS(app, supports_credentials=True)
     # 初始化数据库
-    db.init_app(app)
+    db_instance.init_app(app)
     # 初始化socketio
     socketio.init_app(app)
 
-    # 注册路由蓝图：配方管理+仿真控制
+    # 注册路由蓝图：配方管理+仿真控制+用户管理
     from app.routes.recipe_routes import recipe_bp
     from app.routes.control_routes import control_bp
+    from app.routes.user_routes import user_bp
     app.register_blueprint(recipe_bp, url_prefix='/api/recipe')  # 配方接口前缀
     app.register_blueprint(control_bp, url_prefix='/api/control')# 仿真接口前缀
+    app.register_blueprint(user_bp, url_prefix='/api/user')    # 用户接口前缀
 
     return app
 
@@ -44,3 +46,6 @@ app = create_app()
 # 导入数据库模型，确保创建表时能识别
 with app.app_context():
     from app.models import models
+
+# 导出必要的对象
+__all__ = ['app', 'db_instance', 'socketio']

@@ -2,7 +2,10 @@
   <div class="recipe-manager">
     <div class="header">
       <h2>配方管理</h2>
-      <button @click="showForm = true" class="btn btn-primary">新建配方</button>
+      <div>
+        <button @click="showForm = true" class="btn btn-primary">新建配方</button>
+        <button @click="$emit('close')" class="btn btn-secondary" style="margin-left: 10px;">关闭</button>
+      </div>
     </div>
 
     <div class="recipe-list">
@@ -102,7 +105,7 @@
 <script setup>
 import { ref, onMounted, reactive } from 'vue'
 
-const emit = defineEmits(['select-recipe'])
+const emit = defineEmits(['select-recipe', 'close'])
 
 const recipes = ref([])
 const showForm = ref(false)
@@ -123,11 +126,11 @@ const form = reactive({
   thermal_cap: 10.0
 })
 
-const API_BASE = 'http://localhost:5000/api/recipe/'
+const API_BASE = 'http://127.0.0.1:5000/api/recipe'
 
 async function fetchRecipes() {
   try {
-    const res = await fetch(API_BASE)
+    const res = await fetch(`${API_BASE}/`)
     recipes.value = await res.json()
   } catch (err) {
     console.error('获取配方失败:', err)
@@ -136,7 +139,7 @@ async function fetchRecipes() {
 
 async function submitForm() {
   try {
-    const url = isEditing.value ? `${API_BASE}/${editingId.value}` : API_BASE
+    const url = isEditing.value ? `${API_BASE}/update/${editingId.value}` : `${API_BASE}/create`
     const method = isEditing.value ? 'PUT' : 'POST'
 
     const res = await fetch(url, {
@@ -159,7 +162,7 @@ async function deleteRecipe(id) {
   if (!confirm('确定要删除这个配方吗？')) return
 
   try {
-    const res = await fetch(`${API_BASE}/${id}`, { method: 'DELETE' })
+    const res = await fetch(`${API_BASE}/delete/${id}`, { method: 'DELETE' })
     if (!res.ok) throw new Error(await res.text())
     await fetchRecipes()
   } catch (err) {
@@ -203,9 +206,20 @@ onMounted(fetchRecipes)
 
 <style scoped>
 .recipe-manager {
-  background: var(--color-background-soft);
+  background: #f8f9fa;
   border-radius: 8px;
   padding: 20px;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+  width: 90%;
+  max-width: 900px;
+  height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  background-color: white;
 }
 
 .header {
@@ -217,7 +231,7 @@ onMounted(fetchRecipes)
 
 .header h2 {
   margin: 0;
-  color: var(--color-heading);
+  color: #333;
 }
 
 .recipe-list {
@@ -232,12 +246,14 @@ table {
 th, td {
   padding: 10px;
   text-align: left;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid #ddd;
+  color: #333;
 }
 
 th {
-  background: var(--color-background-mute);
+  background: #f0f0f0;
   font-weight: 600;
+  color: #333;
 }
 
 .actions {
@@ -292,7 +308,7 @@ th {
 }
 
 .modal-content {
-  background: var(--color-background);
+  background: white;
   border-radius: 8px;
   padding: 20px;
   width: 90%;
@@ -308,13 +324,16 @@ th {
   margin-bottom: 20px;
 }
 
-.modal-header h2 {
+.modal-header h3 {
   margin: 0;
+  color: #000;
+  font-size: 18px;
 }
 
 .close {
   font-size: 28px;
   cursor: pointer;
+  color: #000;
 }
 
 .form-group {
@@ -325,14 +344,16 @@ th {
   display: block;
   margin-bottom: 5px;
   font-weight: 500;
+  color: #000;
 }
 
 .form-group input {
   width: 100%;
   padding: 8px;
-  border: 1px solid var(--color-border);
+  border: 1px solid #ddd;
   border-radius: 4px;
   font-size: 14px;
+  color: #000;
 }
 
 .form-row {

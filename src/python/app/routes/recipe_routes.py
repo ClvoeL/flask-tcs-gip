@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify
-from app import db, socketio
+from app import db_instance as db, socketio
 from app.models.models import Recipe, RunLog
 
 recipe_bp = Blueprint('recipe', __name__, url_prefix='/api/recipe')
@@ -14,7 +14,7 @@ def get_all_recipes():
 @recipe_bp.post('/create')
 def add_recipe():
     data = request.json
-    if not all(k in data for k in ['name', 'target_temp', 'duration', 'heating_rate']):
+    if not all(k in data for k in ['name', 'target_temp']):
         return jsonify({"error": "缺少必要参数"}), 400
 
     if Recipe.query.filter_by(name=data['name']).first():
@@ -23,15 +23,13 @@ def add_recipe():
     new_recipe = Recipe(
         name=data['name'],
         target_temp=data['target_temp'],
-        duration=data['duration'],
-        heating_rate=data['heating_rate'],
         kp=data.get('kp', 20.0),
         ki=data.get('ki', 0.5),
         kd=data.get('kd', 0.0),
-        env_temp=data.get('env_temp', 25.0),
-        env_loss=data.get('env_loss', 0.02),
-        heater_eff=data.get('heater_eff', 0.5),
-        thermal_cap=data.get('thermal_cap', 10.0)
+        t_env=data.get('env_temp', 25.0),
+        k_env=data.get('env_loss', 0.02),
+        k_heater=data.get('heater_eff', 0.5),
+        c=data.get('thermal_cap', 10.0)
     )
     db.session.add(new_recipe)
     db.session.commit()
@@ -56,10 +54,6 @@ def update_recipe(recipe_id):
 
     if 'target_temp' in data:
         recipe.target_temp = data['target_temp']
-    if 'duration' in data:
-        recipe.duration = data['duration']
-    if 'heating_rate' in data:
-        recipe.heating_rate = data['heating_rate']
     if 'kp' in data:
         recipe.kp = data['kp']
     if 'ki' in data:
@@ -67,13 +61,13 @@ def update_recipe(recipe_id):
     if 'kd' in data:
         recipe.kd = data['kd']
     if 'env_temp' in data:
-        recipe.env_temp = data['env_temp']
+        recipe.t_env = data['env_temp']
     if 'env_loss' in data:
-        recipe.env_loss = data['env_loss']
+        recipe.k_env = data['env_loss']
     if 'heater_eff' in data:
-        recipe.heater_eff = data['heater_eff']
+        recipe.k_heater = data['heater_eff']
     if 'thermal_cap' in data:
-        recipe.thermal_cap = data['thermal_cap']
+        recipe.c = data['thermal_cap']
 
     db.session.commit()
     return jsonify(recipe.to_dict())

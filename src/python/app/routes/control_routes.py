@@ -2,9 +2,12 @@ from flask import Blueprint, request, jsonify, current_app
 from datetime import datetime
 import time
 import threading
-from app import socketio, db
+from app import socketio, db_instance
 from app.models.models import Recipe, RunLog
 from app.models.thermal_model import ThermalChamberSimulator
+
+# 重命名为db以保持代码一致性
+db = db_instance
 
 control_bp = Blueprint('control', __name__, url_prefix='/api/control')
 
@@ -128,10 +131,10 @@ def start_simulation():
         thermal_simulator.Kp = recipe.kp
         thermal_simulator.Ki = recipe.ki
         thermal_simulator.Kd = recipe.kd
-        thermal_simulator.T_env = recipe.env_temp
-        thermal_simulator.k_env = recipe.env_loss
-        thermal_simulator.k_heater = recipe.heater_eff
-        thermal_simulator.C = recipe.thermal_cap
+        thermal_simulator.T_env = recipe.t_env
+        thermal_simulator.k_env = recipe.k_env
+        thermal_simulator.k_heater = recipe.k_heater
+        thermal_simulator.C = recipe.c
         
         current_recipe_id = recipe_id
     elif custom_params:
@@ -228,10 +231,10 @@ def switch_recipe():
         thermal_simulator.Kp = recipe.kp
         thermal_simulator.Ki = recipe.ki
         thermal_simulator.Kd = recipe.kd
-        thermal_simulator.T_env = recipe.env_temp
-        thermal_simulator.k_env = recipe.env_loss
-        thermal_simulator.k_heater = recipe.heater_eff
-        thermal_simulator.C = recipe.thermal_cap
+        thermal_simulator.T_env = recipe.t_env
+        thermal_simulator.k_env = recipe.k_env
+        thermal_simulator.k_heater = recipe.k_heater
+        thermal_simulator.C = recipe.c
         
         current_recipe_id = recipe_id
     elif custom_params:

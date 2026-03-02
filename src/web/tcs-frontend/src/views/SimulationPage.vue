@@ -47,6 +47,57 @@
             </div>
           </div>
 
+        </div>
+
+        <!-- 中间：PID控制参数面板 -->
+        <div class="pid-panel">
+          <h3>PID控制参数</h3>
+          
+          <div class="pid-params">
+            <div class="pid-param-item">
+              <label>比例系数 (Kp)</label>
+              <div class="param-control">
+                <input
+                  type="range"
+                  class="param-slider"
+                  min="0"
+                  max="10"
+                  step="0.1"
+                  v-model.number="pidParams.kp"
+                >
+                <span class="param-value">{{ pidParams.kp.toFixed(1) }}</span>
+              </div>
+            </div>
+            <div class="pid-param-item">
+              <label>积分系数 (Ki)</label>
+              <div class="param-control">
+                <input
+                  type="range"
+                  class="param-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  v-model.number="pidParams.ki"
+                >
+                <span class="param-value">{{ pidParams.ki.toFixed(2) }}</span>
+              </div>
+            </div>
+            <div class="pid-param-item">
+              <label>微分系数 (Kd)</label>
+              <div class="param-control">
+                <input
+                  type="range"
+                  class="param-slider"
+                  min="0"
+                  max="5"
+                  step="0.1"
+                  v-model.number="pidParams.kd"
+                >
+                <span class="param-value">{{ pidParams.kd.toFixed(1) }}</span>
+              </div>
+            </div>
+          </div>
+
           <!-- 控制模式切换 -->
           <div class="control-mode-section">
             <div class="mode-toggle">
@@ -78,55 +129,6 @@
             >
           </div>
 
-          <!-- 自动控制参数（PID） -->
-          <div class="auto-control-section" v-else>
-            <h4>PID控制参数</h4>
-            <div class="pid-params">
-              <div class="pid-param-item">
-                <label>比例系数 (Kp)</label>
-                <div class="param-control">
-                  <input
-                    type="range"
-                    class="param-slider"
-                    min="0"
-                    max="10"
-                    step="0.1"
-                    v-model.number="pidParams.kp"
-                  >
-                  <span class="param-value">{{ pidParams.kp.toFixed(1) }}</span>
-                </div>
-              </div>
-              <div class="pid-param-item">
-                <label>积分系数 (Ki)</label>
-                <div class="param-control">
-                  <input
-                    type="range"
-                    class="param-slider"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    v-model.number="pidParams.ki"
-                  >
-                  <span class="param-value">{{ pidParams.ki.toFixed(2) }}</span>
-                </div>
-              </div>
-              <div class="pid-param-item">
-                <label>微分系数 (Kd)</label>
-                <div class="param-control">
-                  <input
-                    type="range"
-                    class="param-slider"
-                    min="0"
-                    max="5"
-                    step="0.1"
-                    v-model.number="pidParams.kd"
-                  >
-                  <span class="param-value">{{ pidParams.kd.toFixed(1) }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
           <!-- 控制按钮 -->
           <div class="control-buttons">
             <button @click="startSimulation" class="btn btn-success" :disabled="isRunning">
@@ -144,6 +146,8 @@
           <TemperatureChart
             :is-running="isRunning"
             :control-mode="controlMode"
+            :current-temp="currentTemp"
+            :target-temp="targetTemp"
             ref="chartRef"
           />
         </div>
@@ -173,6 +177,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TemperatureChart from '../components/TemperatureChart.vue'
+import { io } from 'socket.io-client'
 
 const route = useRoute()
 const router = useRouter()
@@ -181,6 +186,15 @@ const chartRef = ref(null)
 // 路由参数
 const objectId = route.params.objectId
 const recipeId = route.query.recipeId
+const recipeName = route.query.recipeName || '无'
+const targetTempFromQuery = route.query.targetTemp
+const kpFromQuery = route.query.kp
+const kiFromQuery = route.query.ki
+const kdFromQuery = route.query.kd
+const tEnvFromQuery = route.query.t_env
+const kEnvFromQuery = route.query.k_env
+const kHeaterFromQuery = route.query.k_heater
+const cFromQuery = route.query.c
 
 // 仿真对象信息
 const objectName = ref(`温控箱 ${objectId}`)
@@ -189,11 +203,10 @@ const isRunning = computed(() => status.value === 'running')
 
 // 实时数据
 const currentTemp = ref(25.0)
-const targetTemp = ref(80.0)
+const targetTemp = ref(targetTempFromQuery ? parseFloat(targetTempFromQuery) : 80.0)
 const currentPower = ref(0.0)
 const controlMode = ref('AUTO')
 const runningTime = ref('00:00:00')
-const recipeName = ref('测试配方')
 
 // 手动控制相关变量
 const manualPower = ref(0.0)
@@ -201,9 +214,9 @@ const isManualMode = ref(controlMode.value === 'MANUAL')
 
 // 自动控制相关变量 (PID控制器)
 const pidParams = ref({
-  kp: 2.0,  // 比例系数
-  ki: 0.1,  // 积分系数
-  kd: 0.5   // 微分系数
+  kp: kpFromQuery ? parseFloat(kpFromQuery) : 2.0,  // 比例系数
+  ki: kiFromQuery ? parseFloat(kiFromQuery) : 0.1,  // 积分系数
+  kd: kdFromQuery ? parseFloat(kdFromQuery) : 0.5   // 微分系数
 })
 const pidIntegral = ref(0.0)
 const prevError = ref(0.0)
@@ -244,6 +257,18 @@ const statusClass = computed(() => {
 
 // 返回首页
 function goBack() {
+  console.log('点击了返回首页按钮')
+  // 断开WebSocket连接
+  if (socket) {
+    socket.disconnect()
+    socket = null
+  }
+  // 清除定时器
+  if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+  console.log('正在导航回首页...')
   router.push('/')
 }
 
@@ -252,11 +277,44 @@ function startSimulation() {
   status.value = 'running'
   startTime = Date.now()
   
-  // 启动定时器更新运行时间和温度
-  timer = setInterval(() => {
-    updateRunningTime()
-    updateTemperature()
-  }, 1000)
+  // 向后端发送启动仿真请求
+  const params = {
+    recipe_id: recipeId,
+    custom_params: {
+      target_temp: targetTemp.value,
+      kp: pidParams.value.kp,
+      ki: pidParams.value.ki,
+      kd: pidParams.value.kd,
+      env_temp: tEnvFromQuery ? parseFloat(tEnvFromQuery) : 25.0,
+      env_loss: kEnvFromQuery ? parseFloat(kEnvFromQuery) : 0.02,
+      heater_eff: kHeaterFromQuery ? parseFloat(kHeaterFromQuery) : 0.5,
+      thermal_cap: cFromQuery ? parseFloat(cFromQuery) : 10.0
+    }
+  }
+  
+  fetch('http://localhost:5000/api/control/start', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(params)
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.error) {
+      console.error('启动仿真失败:', data.error)
+      status.value = 'idle'
+    } else {
+      console.log('仿真启动成功:', data)
+    }
+  })
+  .catch(error => {
+    console.error('启动仿真出错:', error)
+    status.value = 'idle'
+  })
+  
+  // 启动定时器更新运行时间
+  timer = setInterval(updateRunningTime, 1000)
 }
 
 // 更新温度和功率（仿真模型）
@@ -303,6 +361,21 @@ function stopSimulation() {
     clearInterval(timer)
     timer = null
   }
+  
+  // 向后端发送停止仿真请求
+  fetch('http://localhost:5000/api/control/stop', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    }
+  })
+  .then(response => response.json())
+  .then(data => {
+    console.log('仿真停止成功:', data)
+  })
+  .catch(error => {
+    console.error('停止仿真出错:', error)
+  })
 }
 
 // 更新运行时间
@@ -340,14 +413,91 @@ function handleManualPowerChange() {
 
 // 切换控制模式
 function toggleControlMode() {
-  controlMode.value = isManualMode.value ? 'AUTO' : 'MANUAL'
+  const newMode = isManualMode.value ? 'AUTO' : 'MANUAL'
+  controlMode.value = newMode
+  isManualMode.value = newMode === 'MANUAL'
+  
+  // 向后端发送模式切换请求
+  fetch('http://localhost:5000/api/control/mode', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      mode: newMode,
+      power: manualPower.value * 10 // 转换为后端需要的功率范围
+    })
+  })
+  .then(response => response.json())
+  .then(data => {
+    console.log('模式切换成功:', data)
+  })
+  .catch(error => {
+    console.error('模式切换出错:', error)
+  })
 }
+
+// WebSocket连接
+let socket = null
 
 // 组件挂载时
 onMounted(() => {
   // 可以从后端获取仿真对象的详细信息
   console.log('仿真对象ID:', objectId)
   console.log('配方ID:', recipeId)
+  
+  // 建立WebSocket连接
+  console.log('正在连接WebSocket...')
+  socket = io('http://localhost:5000', {
+    transports: ['websocket'],
+    reconnection: true,
+    reconnectionAttempts: 5,
+    reconnectionDelay: 1000
+  })
+  
+  socket.on('connect', () => {
+    console.log('WebSocket已连接，socket ID:', socket.id)
+  })
+  
+  socket.on('connect_error', (error) => {
+    console.error('WebSocket连接错误:', error)
+  })
+  
+  socket.on('disconnect', (reason) => {
+    console.log('WebSocket已断开连接:', reason)
+  })
+  
+  socket.on('temp_update', (data) => {
+    console.log('收到温度更新:', data)
+    // 确保data是对象
+    if (typeof data === 'object' && data !== null) {
+      // 强制更新前端数据，确保响应式系统能检测到变化
+      currentTemp.value = parseFloat(data.temp)
+      targetTemp.value = parseFloat(data.target_temp)
+      currentPower.value = parseFloat(data.current_power)
+      controlMode.value = data.control_mode
+      isManualMode.value = data.control_mode === 'MANUAL'
+      
+      console.log('更新后的数据:', {
+        currentTemp: currentTemp.value,
+        targetTemp: targetTemp.value,
+        currentPower: currentPower.value,
+        controlMode: controlMode.value,
+        isManualMode: isManualMode.value
+      })
+    } else {
+      console.error('收到无效的温度更新数据:', data)
+    }
+  })
+  
+  socket.on('simulation_finished', (data) => {
+    console.log('仿真结束:', data)
+    status.value = 'completed'
+  })
+  
+  socket.on('disconnect', () => {
+    console.log('WebSocket已断开连接')
+  })
 })
 
 // 组件卸载时
@@ -357,6 +507,12 @@ onUnmounted(() => {
   }
   // 停止监听控制模式变化
   controlModeWatcher()
+  
+  // 断开WebSocket连接
+  if (socket) {
+    socket.disconnect()
+    socket = null
+  }
 })
 </script>
 
@@ -444,15 +600,19 @@ onUnmounted(() => {
 
 .content-section {
   display: grid;
-  grid-template-columns: 350px 1fr;
+  grid-template-columns: 250px 300px 2.2fr;
   gap: 20px;
   margin-bottom: 20px;
   height: calc(100% - 100px);
   min-height: 0;
+  width: 100%;
+  max-width: 1800px;
+  margin: 0 auto 20px;
 }
 
 .data-panel,
-.chart-panel {
+.chart-panel,
+.pid-panel {
   background: rgba(255, 255, 255, 0.95);
   border-radius: 10px;
   padding: 20px;
@@ -473,10 +633,11 @@ onUnmounted(() => {
 
 .data-panel h3,
 .chart-panel h3,
+.pid-panel h3,
 .export-section h3 {
   margin-top: 0;
   margin-bottom: 20px;
-  color: #333;
+  color: #000;
   border-bottom: 2px solid #667eea;
   padding-bottom: 10px;
 }
@@ -486,8 +647,6 @@ onUnmounted(() => {
   grid-template-columns: 1fr;
   gap: 15px;
   margin-bottom: 20px;
-  flex: 1;
-  overflow-y: auto;
 }
 
 .data-item {
@@ -681,7 +840,7 @@ input:checked + .slider:before {
 .mode-indicator {
   font-size: 14px;
   font-weight: 600;
-  color: #333;
+  color: #000 !important;
 }
 
 /* 手动功率控制 */
@@ -764,7 +923,7 @@ input:checked + .slider:before {
 .pid-params {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 18px;
 }
 
 .pid-param-item {
@@ -775,7 +934,19 @@ input:checked + .slider:before {
 
 .pid-param-item label {
   font-size: 14px;
-  color: #666;
+  color: #000 !important;
+  font-weight: 500;
+}
+
+.mode-label {
+  font-size: 14px;
+  color: #000 !important;
+  font-weight: 500;
+}
+
+.manual-control-header label {
+  font-size: 14px;
+  color: #000 !important;
   font-weight: 500;
 }
 

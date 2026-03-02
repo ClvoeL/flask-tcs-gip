@@ -46,6 +46,14 @@ const props = defineProps({
   controlMode: {
     type: String,
     default: 'AUTO'
+  },
+  currentTemp: {
+    type: Number,
+    default: 25
+  },
+  targetTemp: {
+    type: Number,
+    default: 80
   }
 })
 
@@ -199,32 +207,21 @@ watch(() => props.isRunning, (newVal) => {
   }
 })
 
+// 监听温度变化，实时更新图表
+watch(() => props.currentTemp, (newTemp) => {
+  if (props.isRunning) {
+    addDataPoint(newTemp, props.targetTemp)
+  }
+})
+
 onMounted(() => {
   initChart()
-
-  const socket = io('http://localhost:5000')
-
-  socket.on('connect', () => {
-    console.log('图表WebSocket已连接')
-  })
-
-  socket.on('temp_update', (data) => {
-    addDataPoint(data.temp, data.target_temp)
-  })
-
-  socket.on('simulation_finished', () => {
-    isRealTime.value = true
-  })
-
-  window.chartSocket = socket
+  console.log('图表组件已挂载')
 })
 
 onUnmounted(() => {
   if (chart) {
     chart.destroy()
-  }
-  if (window.chartSocket) {
-    window.chartSocket.disconnect()
   }
 })
 </script>

@@ -207,8 +207,8 @@
               v-for="i in 100"
               :key="i"
               class="matrix-cell"
-              :class="getCellClass(i)"
-              @click="handleCellClick(i)"
+              :class="getMatrixCellClass(i)"
+              @click="handleMatrixCellClick(i)"
             >
               <div class="cell-content">
                 <div class="cell-selection">
@@ -217,39 +217,40 @@
                 <div class="cell-status-indicator"></div>
                 <div class="cell-info">
                   <div class="cell-number">{{ i }}</div>
-                  <div class="cell-status-text">{{ getCellStatus(i) }}</div>
+                  <div class="cell-status-text">{{ getMatrixCellStatus(i) }}</div>
                 </div>
                 <div class="cell-temp">
-                  {{ 20 + Math.floor(Math.random() * 30) }}°C
+                  {{ getCellTemperature(i) }}°C
                 </div>
               </div>
               <div class="cell-tooltip">
                 <div class="tooltip-header">
                   <span class="tooltip-title">温控箱 {{ i }}</span>
-                  <span class="tooltip-status" :class="getCellClass(i)">
-                    {{ getCellStatus(i) }}
+                  <span class="tooltip-status" :class="getMatrixCellClass(i)">
+                    {{ getMatrixCellStatus(i) }}
                   </span>
                 </div>
                 <div class="tooltip-body">
                   <div class="tooltip-row">
                     <span class="tooltip-label">当前温度:</span>
-                    <span class="tooltip-value">{{ 25.0 + i * 0.1 }}°C</span>
+                    <span class="tooltip-value">{{ getCellTemperature(i) }}°C</span>
                   </div>
                   <div class="tooltip-row">
                     <span class="tooltip-label">目标温度:</span>
-                    <span class="tooltip-value">{{ 80.0 + i % 20 }}°C</span>
+                    <span class="tooltip-value">{{ getCellTargetTemperature(i) }}°C</span>
                   </div>
                   <div class="tooltip-row">
                     <span class="tooltip-label">运行时间:</span>
-                    <span class="tooltip-value">0{{ Math.floor(i / 20) }}:{{ Math.floor(i / 2) % 60 }}:{{ i % 60 }}</span>
+                    <span class="tooltip-value">{{ getCellRuntime(i) }}</span>
                   </div>
                   <div class="tooltip-row">
                     <span class="tooltip-label">配方:</span>
-                    <span class="tooltip-value">配方{{ i % 10 + 1 }}</span>
+                    <span class="tooltip-value">{{ getCellRecipe(i) }}</span>
                   </div>
                   <div class="tooltip-actions">
                     <button class="tooltip-btn">查看详情</button>
                     <button class="tooltip-btn">控制</button>
+                    <button class="tooltip-btn" @click.stop="assignRecipeToCell(i)">分配配方</button>
                   </div>
                 </div>
               </div>
@@ -271,9 +272,9 @@
               </div>
             </div>
             <div class="quick-actions-grid">
-              <button class="quick-action-btn">
+              <button class="quick-action-btn" @click="openRecipeForm">
                 <div class="btn-icon-large">➕</div>
-                <div class="btn-text">添加配方</div>
+                <div class="btn-text">配方管理</div>
               </button>
               <button class="quick-action-btn">
                 <div class="btn-icon-large">▶️</div>
@@ -344,55 +345,227 @@
       </div>
 
     </main>
+
+    <!-- 配方管理组件 -->
+    <RecipeManager v-if="showRecipeManager" @select-recipe="handleRecipeSelect" @close="closeRecipeForm" />
   </div>
 </template>
 
 <script setup>
 // 导入Vue核心功能和路由
 import { useRouter } from 'vue-router'
+import { ref, onMounted } from 'vue'
+import RecipeManager from '../components/RecipeManager.vue'
 
 // 初始化路由
 const router = useRouter()
 
+// 配方管理状态
+const showRecipeManager = ref(false)
+const targetCellId = ref(null) // 目标单元格ID
+
+// 温控箱矩阵数据
+let matrixData = []
+try {
+  const savedData = localStorage.getItem('tcs_matrix_objects')
+  if (savedData) {
+    matrixData = JSON.parse(savedData)
+  }
+} catch (error) {
+  console.error('解析localStorage数据失败:', error)
+  // 清除损坏的数据
+  localStorage.removeItem('tcs_matrix_objects')
+  matrixData = []
+}
+const matrixObjects = ref(matrixData)
+
+// 打开配方表单
+function openRecipeForm() {
+  showRecipeManager.value = true
+}
+
+// 关闭配方表单
+function closeRecipeForm() {
+  showRecipeManager.value = false
+}
+
+// 处理配方选择
+function handleRecipeSelect(recipe) {
+  console.log('选择了配方:', recipe)
+  
+  // 检查是否有目标单元格ID
+  if (targetCellId.value) {
+    // 查找或创建对应单元格的对象
+    let cellObject = matrixObjects.value.find(obj => obj.id === targetCellId.value)
+    if (!cellObject) {
+      // 创建新的单元格对象，保存完整的配方数据
+      cellObject = {
+        id: targetCellId.value,
+        status: 'idle',
+        recipeName: recipe.name,
+        recipeData: recipe // 保存完整的配方数据
+      }
+      matrixObjects.value.push(cellObject)
+    } else {
+      // 更新现有单元格的配方
+      cellObject.recipeName = recipe.name
+      cellObject.recipeData = recipe // 更新完整的配方数据
+    }
+    
+    console.log(`配方 ${recipe.name} 已分配到温控箱 ${targetCellId.value}`)
+    alert(`配方 ${recipe.name} 已成功分配到温控箱 ${targetCellId.value}`)
+    
+    // 保存到localStorage
+    localStorage.setItem('tcs_matrix_objects', JSON.stringify(matrixObjects.value))
+    console.log('配方数据已保存到本地存储')
+    
+    // 重置目标单元格ID
+    targetCellId.value = null
+  }
+  
+  // 关闭配方管理界面
+  showRecipeManager.value = false
+}
+
+
+
+// 处理矩阵对象删除
+function handleMatrixObjectDelete(objectId) {
+  console.log('删除了矩阵对象:', objectId)
+  // 这里可以实现删除温控箱对象的逻辑
+}
+
+// 模拟数据初始化
+function initMockData() {
+  // 只有当没有数据时才初始化
+  if (matrixObjects.value.length === 0) {
+    // 生成一些模拟数据
+    const mockObjects = []
+    for (let i = 1; i <= 5; i++) {
+      mockObjects.push({
+        id: i,
+        status: i % 3 === 0 ? 'running' : i % 3 === 1 ? 'idle' : 'completed',
+        recipeName: `配方${i}`
+      })
+    }
+    matrixObjects.value = mockObjects
+  }
+}
+
+// 页面加载时初始化数据
+onMounted(initMockData)
+
 /**
- * 随机生成温控箱单元格状态
+ * 获取矩阵单元格的CSS类
  * @param {number} i - 单元格索引
- * @returns {string} 状态类名（idle/running/completed/error）
+ * @returns {string} 状态类名（idle/running/completed/empty）
  */
-function getCellClass(i) {
-  const statuses = ['idle', 'running', 'completed', 'error']
-  const randomIndex = Math.floor(Math.random() * statuses.length)
-  // 大部分单元格设为空闲状态，每20个随机设置一个其他状态
-  return i % 20 === 0 ? statuses[randomIndex] : 'idle'
+function getMatrixCellClass(i) {
+  const cellObject = matrixObjects.value.find(obj => obj.id === i)
+  if (!cellObject) return 'empty'
+  return cellObject.status
 }
 
 /**
- * 获取单元格状态文本
+ * 获取矩阵单元格的状态文本
  * @param {number} i - 单元格索引
  * @returns {string} 状态中文文本
  */
-function getCellStatus(i) {
+function getMatrixCellStatus(i) {
   // 状态映射表
   const statusMap = {
     idle: '空闲',
     running: '运行中',
     completed: '已完成',
-    error: '异常'
+    empty: '空'
   }
-  return statusMap[getCellClass(i)]
+  return statusMap[getMatrixCellClass(i)] || '未知'
 }
 
 /**
- * 处理单元格点击事件
+ * 获取单元格当前温度
+ * @param {number} i - 单元格索引
+ * @returns {number} 当前温度
+ */
+function getCellTemperature(i) {
+  const cellObject = matrixObjects.value.find(obj => obj.id === i)
+  if (!cellObject) return 25
+  // 模拟温度数据
+  return Math.round((25 + Math.random() * 10) * 10) / 10
+}
+
+/**
+ * 获取单元格目标温度
+ * @param {number} i - 单元格索引
+ * @returns {number} 目标温度
+ */
+function getCellTargetTemperature(i) {
+  const cellObject = matrixObjects.value.find(obj => obj.id === i)
+  if (!cellObject) return 0
+  // 模拟目标温度数据
+  return 80
+}
+
+/**
+ * 获取单元格运行时间
+ * @param {number} i - 单元格索引
+ * @returns {string} 运行时间
+ */
+function getCellRuntime(i) {
+  const cellObject = matrixObjects.value.find(obj => obj.id === i)
+  if (!cellObject) return '00:00:00'
+  // 模拟运行时间
+  return '01:23:45'
+}
+
+/**
+ * 获取单元格配方名称
+ * @param {number} i - 单元格索引
+ * @returns {string} 配方名称
+ */
+function getCellRecipe(i) {
+  const cellObject = matrixObjects.value.find(obj => obj.id === i)
+  if (!cellObject) return '无'
+  return cellObject.recipeName || '无'
+}
+
+/**
+ * 处理矩阵单元格点击事件
  * @param {number} i - 点击的单元格索引
  */
-function handleCellClick(i) {
-  console.log('点击了单元格:', i)
-  // 跳转到仿真详情页面
+function handleMatrixCellClick(i) {
+  const cellObject = matrixObjects.value.find(obj => obj.id === i)
+  console.log('点击了矩阵单元格:', i, cellObject)
+  
+  // 跳转到仿真详情页面，传递配方数据
   router.push({
     name: 'simulation',
-    params: { objectId: i }
+    params: { objectId: i },
+    query: cellObject && cellObject.recipeData ? { 
+      recipeId: cellObject.recipeData.id,
+      recipeName: cellObject.recipeData.name,
+      targetTemp: cellObject.recipeData.target_temp,
+      kp: cellObject.recipeData.kp,
+      ki: cellObject.recipeData.ki,
+      kd: cellObject.recipeData.kd,
+      t_env: cellObject.recipeData.t_env,
+      k_env: cellObject.recipeData.k_env,
+      k_heater: cellObject.recipeData.k_heater,
+      c: cellObject.recipeData.c
+    } : {}
   })
+}
+
+/**
+ * 分配配方到单元格
+ * @param {number} i - 单元格索引
+ */
+function assignRecipeToCell(i) {
+  console.log('分配配方到单元格:', i)
+  // 保存目标单元格ID
+  targetCellId.value = i
+  // 打开配方管理界面，让用户选择配方
+  showRecipeManager.value = true
 }
 </script>
 
@@ -1173,27 +1346,28 @@ function handleCellClick(i) {
 /* 单元格悬停提示 */
 .cell-tooltip {
   position: absolute;
-  top: -150px;
+  top: 100%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%) translateY(10px);
   background-color: white;
   color: #333;
-  padding: 16px;
-  border-radius: 8px;
-  font-size: 14px;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 12px;
   z-index: 100;
-  min-width: 250px;
+  min-width: 200px;
+  max-width: 250px;
   opacity: 0;
   visibility: hidden;
   transition: all 0.3s ease;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   border: 1px solid #e8e8e8;
 }
 
 .matrix-cell:hover .cell-tooltip {
   opacity: 1;
   visibility: visible;
-  top: -160px;
+  transform: translateX(-50%) translateY(0);
 }
 
 .tooltip-header {
